@@ -18,4 +18,6 @@ COPY app ./app
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Shell form so ${PORT} expands: Render injects its own PORT; locally/compose it
+# falls back to 8000 (matches CONTRACT service ports).
+CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
