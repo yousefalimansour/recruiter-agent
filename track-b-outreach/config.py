@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     data_dir: str = "/data"
 
     # --- Track-B-local knobs (safe defaults; not secrets) ---
+    # Arm switch for real sending. Defaults FALSE so an accidental `send.py`
+    # can never put mail on the wire: this list is contacted exactly once, and
+    # an unintended run is unrecoverable. Set true only for the real campaign.
+    outreach_enabled: bool = False
     # Path to the tailored CV PDF to attach. Defaults under DATA_DIR/resumes.
     outreach_cv_path: str = ""
     # Warm-up: start small and ramp so a fresh domain isn't flagged on day one.

@@ -23,10 +23,32 @@ sending domain is authenticated and warmed:
   * Warm-up — do NOT blast all ~109 at once. Start ~10-20/day and ramp; this
             module enforces a warm-up cap (see ``effective_daily_limit``) on top
             of ``DAILY_EMAIL_THROTTLE``, plus randomized inter-send delays.
-  * Sender path — Gmail removed basic-auth SMTP in 2023; use a provider that
-            supports authenticated SMTP (or the Gmail OAuth2 node in n8n).
-            Consider sending from a subdomain (``jobs.yourdomain.com``) so any
-            reputation hit doesn't taint the primary domain.
+  * Sender path — Gmail dropped "less secure apps" basic auth, but authenticated
+            SMTP still works via an **App Password** (requires 2-Step
+            Verification): ``smtp.gmail.com:587`` STARTTLS, 500 msg/day on a
+            free account. Do NOT use a bulk-email API (SendGrid / Mailgun /
+            Postmark / Brevo) for this list — their acceptable-use policies
+            require prior opt-in and suspend accounts for cold outreach. A
+            normal mailbox sending ~15 personalized messages a day is ordinary
+            mail, not bulk sending.
+
+----------------------------------------------------------------------------
+SEND-ONCE CONTRACT (this list is contacted exactly one time, ever)
+----------------------------------------------------------------------------
+Four independent guards make a second email to the same address impossible:
+
+  1. ``outreach_contacts.email`` is UNIQUE and ``clean_csv.py`` upserts with
+     ON CONFLICT DO NOTHING — re-importing the CSV cannot resurrect a contact.
+  2. Selection requires ``status='queued'`` AND no existing ``outreach_sends``
+     row for that contact (``NOT EXISTS``).
+  3. ``outreach_sends.contact_id`` is UNIQUE and is claimed *before* SMTP is
+     touched, so a crash mid-send cannot produce a duplicate (at-most-once).
+  4. ``OUTREACH_ENABLED`` must be explicitly true, so an accidental run sends
+     nothing at all.
+
+The deliberate trade-off: on an *ambiguous* SMTP failure we keep the claim and
+never retry. We would rather one recruiter never hear from us than have one
+receive the same message twice.
 
 Bounces and unsubscribes are handled out-of-band (WF-B-replies) which move a
 contact off ``status='queued'``; this module only ever sends to queued rows, so
@@ -35,6 +57,7 @@ suppressed contacts are never re-contacted.
 Usage:
     python send.py --dry-run          # personalize + print, no send, no DB writes
     python send.py --limit 5          # cap this run at 5 (still under warm-up)
+    # real send additionally requires OUTREACH_ENABLED=true in .env
 
 Plan: ../PRoject-Plans/Arch/20-COLD-EMAIL-OUTREACH.md §2/§4. Env: CONTRACT §3.
 """
@@ -55,21 +78,55 @@ from config import Settings, connect, get_settings
 from personalize import load_profile, personalize
 
 # Contacts on free-provider domains are lower-trust; send to corporate first.
+# The NOT EXISTS clause is the outer guard of the send-once contract: a contact
+# that already has ANY outreach_sends row (claimed or delivered) can never be
+# selected again, regardless of its status column.
 SELECT_QUEUED_SQL = """
-SELECT id, email, company_name, domain, country_guess
-FROM outreach_contacts
-WHERE status = 'queued'
-ORDER BY (domain = ANY($1::text[])) ASC, created_at ASC
+SELECT c.id, c.email, c.company_name, c.domain, c.country_guess
+FROM outreach_contacts c
+WHERE c.status = 'queued'
+  AND NOT EXISTS (SELECT 1 FROM outreach_sends s WHERE s.contact_id = c.id)
+ORDER BY (c.domain = ANY($1::text[])) ASC, c.created_at ASC
 LIMIT $2
 """
 
-INSERT_SEND_SQL = """
+# CLAIM-BEFORE-SEND (at-most-once delivery).
+# We insert the outreach_sends row with sent_at = NULL *before* touching SMTP.
+# The UNIQUE constraint on contact_id makes this an atomic claim: if the row
+# already exists the insert conflicts, RETURNING yields nothing, and we skip the
+# contact. This is what guarantees a crash between "SMTP accepted the message"
+# and "DB recorded it" can never produce a duplicate email -- the claim is
+# already durable, so the next run will not re-select this contact.
+CLAIM_SEND_SQL = """
 INSERT INTO outreach_sends (contact_id, subject, body, message_id, sent_at)
-VALUES ($1, $2, $3, $4, now())
+VALUES ($1, $2, $3, $4, NULL)
 ON CONFLICT (contact_id) DO NOTHING
+RETURNING id
 """
 
+# Stamp delivery once SMTP has accepted the message.
+MARK_DELIVERED_SQL = "UPDATE outreach_sends SET sent_at = now() WHERE id = $1"
+
+# Release a claim ONLY for failures that provably happened before the message
+# was handed to the server (auth/connect/refused). Ambiguous failures keep the
+# claim so we err toward never-sent rather than sent-twice.
+RELEASE_CLAIM_SQL = "DELETE FROM outreach_sends WHERE id = $1 AND sent_at IS NULL"
+
 MARK_SENT_SQL = "UPDATE outreach_contacts SET status = 'sent' WHERE id = $1"
+
+# Errors that mean the message definitively never reached the server, so the
+# contact can safely go back in the queue for a later attempt.
+SAFE_TO_RETRY_ERRORS = (
+    smtplib.SMTPAuthenticationError,
+    smtplib.SMTPConnectError,
+    smtplib.SMTPServerDisconnected,
+    smtplib.SMTPHeloError,
+    smtplib.SMTPRecipientsRefused,
+    smtplib.SMTPSenderRefused,
+    ConnectionError,
+    TimeoutError,
+    OSError,
+)
 
 # Kept in sync with clean_csv.FREE_PROVIDERS for the corporate-first ordering.
 from clean_csv import FREE_PROVIDERS  # noqa: E402  (local module, safe import)
@@ -157,6 +214,16 @@ async def run(limit: int | None, dry_run: bool) -> None:
     if not dry_run and not settings.smtp_host:
         raise SystemExit("SMTP_HOST is not set; refusing to send. Use --dry-run to preview.")
 
+    # Explicit arm switch. This is a ONE-SHOT campaign to a list that is only
+    # ever contacted once, so a real send must be deliberately armed -- an
+    # accidental `python send.py` can never put mail on the wire.
+    if not dry_run and not settings.outreach_enabled:
+        raise SystemExit(
+            "OUTREACH_ENABLED is not true — refusing to send.\n"
+            "This campaign contacts each address exactly once. Set OUTREACH_ENABLED=true "
+            "in .env only when you are ready to send for real, and unset it afterwards."
+        )
+
     conn = await connect(settings)
     sent = 0
     try:
@@ -190,29 +257,71 @@ async def run(limit: int | None, dry_run: bool) -> None:
             msg = build_message(
                 settings, to_email, draft["subject"], draft["body"], cv_path, attach=True
             )
+
+            # 1) CLAIM the contact durably BEFORE sending. If another run (or an
+            #    earlier crashed run) already claimed it, claim_id is None and we
+            #    skip -- this contact is never emailed a second time.
+            claim_id = await conn.fetchval(
+                CLAIM_SEND_SQL,
+                contact["id"],
+                draft["subject"],
+                draft["body"],
+                msg["Message-ID"],
+            )
+            if claim_id is None:
+                print(f"[skip] {to_email} — already contacted (claim exists).")
+                continue
+            await conn.execute(MARK_SENT_SQL, contact["id"])
+
+            # 2) Now send. The claim is already durable, so a crash here loses an
+            #    email rather than duplicating one.
             try:
                 send_via_smtp(settings, msg)
-            except Exception as exc:  # noqa: BLE001 — keep the batch going, leave row queued
-                print(f"[error] {to_email}: {exc!r} — left queued for retry.")
+            except SAFE_TO_RETRY_ERRORS as exc:
+                # Provably never left our side — safe to put back in the queue.
+                await conn.execute(RELEASE_CLAIM_SQL, claim_id)
+                await conn.execute(
+                    "UPDATE outreach_contacts SET status = 'queued' WHERE id = $1", contact["id"]
+                )
+                print(f"[error] {to_email}: {exc!r} — claim released, back in queue.")
+                continue
+            except Exception as exc:  # noqa: BLE001 — ambiguous: keep claim, never retry
+                print(
+                    f"[error] {to_email}: {exc!r} — AMBIGUOUS delivery; claim kept so it "
+                    "is never re-sent. Verify manually if needed."
+                )
                 continue
 
-            # Log first (unique per contact), then flip status. ON CONFLICT keeps
-            # this idempotent if a prior run already recorded the send.
-            await conn.execute(
-                INSERT_SEND_SQL, contact["id"], draft["subject"], draft["body"], msg["Message-ID"]
-            )
-            await conn.execute(MARK_SENT_SQL, contact["id"])
+            # 3) Delivery confirmed — stamp it.
+            await conn.execute(MARK_DELIVERED_SQL, claim_id)
             sent += 1
             print(f"[sent] {to_email}  ({sent}/{len(rows)})")
 
             if sent < len(rows):
                 delay = random.uniform(settings.outreach_min_delay_sec, settings.outreach_max_delay_sec)
                 time.sleep(delay)
+        # Campaign progress: what is left, and whether we are finished for good.
+        remaining = await conn.fetchval(
+            """
+            SELECT count(*) FROM outreach_contacts c
+            WHERE c.status = 'queued'
+              AND NOT EXISTS (SELECT 1 FROM outreach_sends s WHERE s.contact_id = c.id)
+            """
+        )
+        contacted = await conn.fetchval("SELECT count(*) FROM outreach_sends")
     finally:
         await conn.close()
 
     if not dry_run:
         print(f"\nDone. Sent {sent} email(s) this run.")
+        print(f"Contacted so far: {contacted}. Never-contacted remaining: {remaining}.")
+        if not remaining:
+            print(
+                "\n*** CAMPAIGN COMPLETE — every contact has been emailed exactly once. ***\n"
+                "Re-running this script is now a no-op: each address is permanently "
+                "recorded in outreach_sends and can never be selected again.\n"
+                "Set OUTREACH_ENABLED=false in .env to disarm."
+            )
 
 
 def main() -> None:

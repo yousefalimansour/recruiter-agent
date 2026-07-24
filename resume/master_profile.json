@@ -1,98 +1,138 @@
 {
-  "_note": "ONLY TRUE, VERIFIABLE facts go in this file. It is the single source of truth for every tailored resume. The LLM may reorder skills/projects, reword the summary, and rephrase bullets using JD keywords THAT ARE ALREADY TRUE here -- it may never add a skill, employer, title, date, or metric that is not present below. Replace every '<< ... >>' PLACEHOLDER with your real data before rendering. The 'design' block is LOCKED: it is never touched by the LLM and is validated byte-identical by tailoring.py (CONTRACT s6).",
+  "_note": "ONLY TRUE, VERIFIABLE facts go in this file. It is the single source of truth for every tailored resume. The LLM may reorder skills/projects, reword the summary, and rephrase bullets using JD keywords THAT ARE ALREADY TRUE here -- it may never add a skill, employer, title, date, or metric that is not present below. Every field is transcribed from CV/resume.pdf. The 'design' block is LOCKED: it is never touched by the LLM and is validated byte-identical by tailoring.py (CONTRACT s6).",
   "identity": {
-    "name": "<< your full name >>",
+    "name": "Yousef Ali Mansour",
     "title": "Backend Engineer",
-    "email": "<< you@example.com >>",
-    "phone": "<< +20 1X XXX XXXX >>",
-    "location": "<< City, Egypt >>",
+    "email": "moradyousef954@gmail.com",
+    "phone": "+20 109 843 3918",
+    "location": "Egypt",
     "links": {
-      "portfolio": "<< https://your-portfolio.example.com >>",
-      "github": "<< https://github.com/your-handle >>",
-      "linkedin": "<< https://www.linkedin.com/in/your-handle >>"
+      "portfolio": "https://yousefali.duckdns.org",
+      "github": "https://github.com/yousefalimansour",
+      "linkedin": "https://www.linkedin.com/in/yousefalimansour"
     }
   },
-  "summary": "<< 2-3 sentence backend-focused summary. Example shape (replace with TRUE facts): Backend engineer specializing in Python, FastAPI/Django, and PostgreSQL, building async APIs and data pipelines. Comfortable across Docker, CI/CD, and cloud deploys. Rewritten per job to mirror the JD's language -- never adds anything not true here. >>",
+  "summary": "Backend engineer specializing in Python (FastAPI, Django, DRF) and PostgreSQL, building async APIs, multi-tenant systems, and containerized services. Founder of NUMU, a multi-tenant e-commerce platform for Egypt and MENA running 15 merchant storefronts and 500+ processed orders. AWS Certified Cloud Practitioner and B.Sc. Computer and Information Science (Mansoura University), with project work across RAG/LLM systems, AI inference services, and .NET clean-architecture APIs.",
   "skills": {
     "languages": [
       "Python",
-      "SQL",
-      "<< JavaScript / TypeScript (only if true) >>",
-      "<< Bash >>"
+      "C#",
+      "TypeScript",
+      "JavaScript",
+      "Go",
+      "C++",
+      "SQL"
     ],
     "frameworks": [
       "FastAPI",
       "Django",
       "Django REST Framework",
-      "<< Flask (only if true) >>",
-      "<< Celery >>",
-      "<< SQLAlchemy >>",
-      "<< pytest >>"
+      "Celery",
+      "SQLAlchemy",
+      "Pydantic",
+      "ASP.NET Core",
+      "Entity Framework Core",
+      "Dapper",
+      "React",
+      "Tailwind CSS",
+      "Vite",
+      "PyTest"
     ],
     "tools": [
       "PostgreSQL",
+      "SQL Server",
+      "SQLite",
       "Redis",
       "Docker",
-      "<< docker-compose >>",
-      "<< Git / GitHub >>",
-      "<< GitHub Actions (CI/CD) >>",
-      "<< Nginx >>",
-      "<< AWS / Render / Vercel (only what you've used) >>",
-      "<< Linux >>"
+      "Docker Compose",
+      "Git",
+      "AWS (EC2, S3, RDS, Lambda, DynamoDB)",
+      "Kafka",
+      "Flink",
+      "Clean Architecture",
+      "REST API Design",
+      "Multi-tenancy",
+      "SOLID",
+      "Design Patterns"
     ]
   },
   "projects": [
     {
-      "name": "<< Project name (e.g. AI Recruitment Agent) >>",
+      "name": "NeuroShield — AI Deepfake Detection Platform (Graduation Project, Team)",
       "bullets": [
-        "<< Action + tool + scope + outcome. e.g. Built an async FastAPI service backed by asyncpg and PostgreSQL to orchestrate job discovery and scoring. >>",
-        "<< e.g. Integrated a structured-output LLM pipeline (Google Gemini) with a deterministic validation gate to prevent fabricated content. >>",
-        "<< e.g. Containerized services with Docker Compose and deployed to Render. >>"
+        "Co-built the backend of NeuroShield, an AI platform that analyzes video to detect deepfakes and verify content authenticity",
+        "Architected a microservices backend (Django + FastAPI) with PostgreSQL and Redis, fully containerized with Docker Compose",
+        "Built a secure file-upload and video-processing pipeline that runs deepfake-detection inference and exposes results through a REST API"
       ],
-      "tech": ["Python", "FastAPI", "PostgreSQL", "Docker", "<< add real stack >>"],
-      "url": "<< https://link-to-project-or-repo >>"
+      "tech": ["Django", "FastAPI", "PostgreSQL", "Redis", "Docker Compose"],
+      "url": "https://github.com/Neuroshield-team/backend-neuro"
     },
     {
-      "name": "<< Second project name >>",
+      "name": "KnowledgeOps AI — Full-Stack RAG Knowledge Platform",
       "bullets": [
-        "<< Truthful bullet describing what you built and its impact. >>",
-        "<< Truthful bullet with a real, measurable outcome if you have one. >>"
+        "Built a full-stack RAG (retrieval-augmented generation) platform that ingests documents and answers questions with cited, grounded sources via Gemini 2.5 Pro — designed to refuse rather than hallucinate",
+        "Engineered hybrid retrieval (vector search with Chroma + keyword + RRF fusion + LLM reranking) with query rewriting, streaming token-by-token answers to a Next.js UI over SSE",
+        "Backed it with FastAPI, PostgreSQL, and Celery background jobs powering proactive insight scans and in-app notifications; fully Dockerized"
       ],
-      "tech": ["Django", "PostgreSQL", "<< add real stack >>"],
-      "url": "<< https://link-to-project-or-repo >>"
+      "tech": ["FastAPI", "PostgreSQL", "Celery", "Chroma", "Next.js", "Docker"],
+      "url": "https://github.com/yousefalimansour/rag-knowledge-ops"
+    },
+    {
+      "name": "AI Medical Image Analysis Platform",
+      "bullets": [
+        "Built a full-stack medical-imaging platform (FastAPI + React/TypeScript) that runs AI inference on chest X-rays and skin lesions across 12 condition classes, returning confidence-scored predictions to assist clinicians",
+        "Integrated a Vision Transformer (chest X-ray, via Hugging Face Inference API) and a ConvNeXt model (skin lesion, served locally as TorchScript) behind 5 versioned REST endpoints",
+        "Engineered the backend with Clean Architecture (SQLAlchemy 2.0, Alembic, PostgreSQL), JWT auth, bcrypt password hashing, and audit logging; fully containerized with Docker Compose for one-command deployment"
+      ],
+      "tech": ["FastAPI", "React", "TypeScript", "SQLAlchemy 2.0", "Alembic", "PostgreSQL", "Docker Compose"],
+      "url": "https://github.com/yousefalimansour/Ai-image-medical-helper"
+    },
+    {
+      "name": "Real-Time Stock Alert Monitoring System",
+      "bullets": [
+        "Built a Django REST Framework API that monitors 10 major technology stocks and sends automated email alerts across 2 user-defined condition types (price threshold and duration)",
+        "Implemented distributed scheduling with Celery + Redis (5-minute price refresh, 60-second alert evaluation) within a free-tier 800-requests/day data budget; secured with JWT, tested with PyTest, and Dockerized"
+      ],
+      "tech": ["Django REST Framework", "Celery", "Redis", "JWT", "PyTest", "Docker"],
+      "url": "https://github.com/yousefalimansour/System-alert"
+    },
+    {
+      "name": "Automated Toll Collection API (Team)",
+      "bullets": [
+        "Co-built a .NET 9 toll-collection REST API on a 4-layer Clean Architecture (Domain / Application / Infrastructure / API) with Entity Framework Core and SQL Server",
+        "Implemented JWT auth with RS256 signing, ASP.NET Core Identity, and role-based access for 3 roles; plate-based toll deduction with transaction logging, Swagger docs, and Docker + Railway deployment"
+      ],
+      "tech": [".NET 9", "ASP.NET Core", "Entity Framework Core", "SQL Server", "Docker"],
+      "url": "https://github.com/yousefalimansour/SmartTollSystem"
     }
   ],
   "experience": [
     {
-      "role": "<< Backend Engineer (real title) >>",
-      "company": "<< Company name >>",
-      "dates": "<< Mon YYYY - Present >>",
+      "role": "Founder & CEO",
+      "company": "NUMU (numueg.app)",
+      "dates": "2025 - Present",
       "bullets": [
-        "<< Truthful accomplishment: action + tool + scope + outcome. >>",
-        "<< Truthful accomplishment with a real metric where possible. >>",
-        "<< Truthful accomplishment. >>"
-      ]
-    },
-    {
-      "role": "<< Previous role (real title) >>",
-      "company": "<< Company name >>",
-      "dates": "<< Mon YYYY - Mon YYYY >>",
-      "bullets": [
-        "<< Truthful accomplishment. >>",
-        "<< Truthful accomplishment. >>"
+        "Founded NUMU and lead its product and engineering direction, taking a multi-tenant e-commerce platform from zero to production across Egypt and MENA — 15 merchant storefronts live, 500+ orders processed",
+        "Architected the multi-tenant backend on FastAPI + PostgreSQL with per-tenant data isolation, JWT authentication, and role-based access control (RBAC)",
+        "Built asynchronous workflows with Celery + Redis and integrated payment-gateway and transactional-email flows into the merchant checkout pipeline"
       ]
     }
   ],
   "education": [
     {
-      "degree": "<< B.Sc. in Computer Science (or your real degree) >>",
-      "institution": "<< University name >>",
-      "dates": "<< YYYY - YYYY >>",
-      "details": "<< Optional: honors, GPA, relevant coursework -- only if true >>"
+      "degree": "B.Sc. Computer and Information Science",
+      "institution": "Mansoura University",
+      "dates": "2022 - 2026",
+      "details": "GPA: 80% (Very Good, ~3.2/4.0). Relevant coursework: Data Structures & Algorithms, Operating Systems, Computer Networks, Database Systems, Object-Oriented Programming, Software Engineering"
     }
   ],
   "certifications": [
-    "<< Certification name, Issuer, Year (only if genuinely earned) >>"
+    "AWS Certified Cloud Practitioner, Amazon Web Services"
+  ],
+  "spoken_languages": [
+    "Arabic (Native)",
+    "English (B2)",
+    "German (A1)"
   ],
   "design": {
     "template": "backend-v1",

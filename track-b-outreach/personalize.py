@@ -78,19 +78,59 @@ def _profile_facts(profile: dict[str, Any]) -> dict[str, Any]:
     Every value defaults to empty/absent (never invented) so the resume-builder
     can settle the exact schema later without breaking this module.
     """
-    links = profile.get("links") or profile.get("contact") or {}
+    # master_profile.json nests contact details under ``identity`` (with the
+    # URLs a level deeper under ``identity.links``). Read that first, then fall
+    # back to flat/legacy shapes so this stays tolerant of schema variance.
+    identity = profile.get("identity") or {}
+    links = (
+        identity.get("links")
+        or profile.get("links")
+        or profile.get("contact")
+        or {}
+    )
     projects = profile.get("projects") or []
     return {
-        "name": profile.get("name") or profile.get("full_name") or "",
-        "title": profile.get("title") or profile.get("headline") or "backend engineer",
+        "name": identity.get("name") or profile.get("name") or profile.get("full_name") or "",
+        "title": (
+            identity.get("title")
+            or profile.get("title")
+            or profile.get("headline")
+            or "backend engineer"
+        ),
         "summary": profile.get("summary") or profile.get("about") or "",
-        "skills": profile.get("skills") or [],
+        "skills": _flatten_skills(profile.get("skills")),
         "projects": projects,
-        "portfolio": links.get("portfolio") or links.get("website") or profile.get("portfolio") or "",
-        "github": links.get("github") or profile.get("github") or "",
-        "phone": links.get("phone") or profile.get("phone") or "",
-        "email": links.get("email") or profile.get("email") or "",
+        "portfolio": (
+            links.get("portfolio")
+            or links.get("website")
+            or identity.get("portfolio")
+            or profile.get("portfolio")
+            or ""
+        ),
+        "github": links.get("github") or identity.get("github") or profile.get("github") or "",
+        "phone": identity.get("phone") or links.get("phone") or profile.get("phone") or "",
+        "email": identity.get("email") or links.get("email") or profile.get("email") or "",
     }
+
+
+def _flatten_skills(skills: Any) -> list[str]:
+    """Normalize skills to a flat list.
+
+    The master profile groups them (``{languages: [...], frameworks: [...],
+    tools: [...]}``); a flat list is also accepted. Values are only reshaped,
+    never invented.
+    """
+    if isinstance(skills, dict):
+        flat: list[str] = []
+        for group in skills.values():
+            if isinstance(group, list):
+                flat.extend(str(s) for s in group)
+            elif group:
+                flat.append(str(group))
+        return list(dict.fromkeys(flat))
+    if isinstance(skills, list):
+        return [str(s) for s in skills]
+    return []
 
 
 def _first_project_line(facts: dict[str, Any]) -> str:
@@ -99,6 +139,11 @@ def _first_project_line(facts: dict[str, Any]) -> str:
         if isinstance(proj, dict):
             name = proj.get("name") or proj.get("title") or ""
             desc = proj.get("summary") or proj.get("description") or ""
+            if not desc:
+                # master_profile.json describes projects with ``bullets``.
+                bullets = proj.get("bullets") or []
+                if isinstance(bullets, list) and bullets:
+                    desc = str(bullets[0])
             line = f"{name} — {desc}".strip(" —")
             if line:
                 return line
