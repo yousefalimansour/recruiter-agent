@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     playwright_svc_url: str = "http://playwright-svc:8080"
     data_dir: str = "/data"
 
+    # --- Frontend (recruiter-web) ---
+    # Allowed CORS origin for the dashboard read-endpoints. Default ``*`` for
+    # dev; set to the deployed Vercel origin in production.
+    frontend_origin: str = "*"
+
     # --- Apply behavior ---
     dry_run: bool = True
     daily_application_cap: int = 50

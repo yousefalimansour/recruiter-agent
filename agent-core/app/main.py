@@ -11,6 +11,11 @@ Routers (owned by the core-logic builder) live in ``app.routers``:
 - ``jobs``      — POST /jobs/{job_id}/score|tailor|coverletter|apply
 - ``answers``   — POST /answers/resolve|learn
 - ``reports``   — GET /report/daily
+- ``dashboard`` — GET /dashboard/overview|recent (read-only, for recruiter-web)
+
+CORS is enabled for the frontend origin (env ``FRONTEND_ORIGIN``, default ``*``)
+so a browser dashboard can hit these endpoints directly if it bypasses the Next
+server-side proxy (recruiter-web/FRONTEND-CONTRACT.md).
 
 See ../PRoject-Plans/Arch/01-SYSTEM-ARCHITECTURE.md and 03-N8N-WORKFLOWS.md.
 """
@@ -22,9 +27,11 @@ from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app import db
-from app.routers import answers, discovery, jobs, reports
+from app.config import get_settings
+from app.routers import answers, dashboard, discovery, jobs, reports
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +58,18 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="agent-core", version="0.1.0", lifespan=lifespan)
 
+# CORS: allow the recruiter-web origin (``FRONTEND_ORIGIN``, default ``*`` for
+# dev). ``*`` cannot be combined with credentialed requests, but these endpoints
+# are read-only and unauthenticated, so credentials are not needed.
+_frontend_origin = get_settings().frontend_origin
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[_frontend_origin],
+    allow_credentials=_frontend_origin != "*",
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 @app.get("/health")
 async def health() -> dict[str, str]:
@@ -65,3 +84,4 @@ app.include_router(discovery.router)
 app.include_router(jobs.router)
 app.include_router(answers.router)
 app.include_router(reports.router)
+app.include_router(dashboard.router)
