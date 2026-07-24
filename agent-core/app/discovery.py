@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 # Sources that are backed by the ``companies`` table (per-company board pulls).
 _ATS_SOURCES = {"greenhouse", "lever", "ashby"}
 # All sources this module knows how to pull.
-DEFAULT_SOURCES = ["greenhouse", "lever", "ashby", "remoteok"]
+DEFAULT_SOURCES = ["greenhouse", "lever", "ashby", "remoteok", "remotive", "arbeitnow"]
 
 _HTTP_TIMEOUT = 20.0
 _HTTP_HEADERS = {"User-Agent": "recruiter-agent/1.0 (+https://github.com)"}
@@ -47,21 +47,46 @@ _DEFAULT_ROLE_KEYWORDS = (
     "backend", "back-end", "back end", "python", "django", "fastapi",
     "software engineer", "developer", "full stack", "fullstack", "full-stack",
     "golang", "api engineer", "platform engineer",
+    # AI/ML and data — backed by real project work (RAG platform, model-serving
+    # inference services), so these are honest matches, not aspiration.
+    "ai engineer", "ml engineer", "machine learning", "data engineer",
+    "software development", "web developer", "node.js", ".net",
 )
 
-# Location-ladder weights (CONTRACT §0 / plan §5): USA → EU → Canada → UAE → KSA → GCC → Egypt.
+# Titles that are never a fit even when they collide with a role keyword.
+# Aggregators mix in sales, clinical, marketing and support listings; without
+# this, "Account Associate — EMEA" and "Patient Care Specialist" reach the
+# scorer and burn LLM quota.
+_EXCLUDE_TITLE_TOKENS = (
+    "sales", "account executive", "account associate", "account manager",
+    "business development", "marketing", "seo", "copywriter", "content writer",
+    "customer success", "client success", "customer support", "success coach",
+    "recruiter", "talent acquisition", "human resources",
+    "patient", "nurse", "clinical", "care specialist", "pharmac",
+    "designer", "ux researcher", "teacher", "tutor", "driver", "accountant",
+    "bookkeep", "finance manager", "legal counsel", "paralegal",
+    "community manager", "social media", "partnerships", "procurement",
+)
+
+# Location-ladder weights, ordered by ATTAINABILITY for this candidate rather
+# than prestige. He is Egypt-based, ~1 year professional, and holds no US/EU/UK
+# work authorization, so postings that would require sponsorship at entry level
+# are ranked LAST: US H-1B is a lottery that effectively never covers entry
+# level, and Canadian Express Entry expects prior experience. Remote-anywhere
+# needs no visa at all and therefore outranks everything.
+#   Remote > Gulf (routinely sponsors Egyptians) > Egypt > EU > UK > Canada > US
 _LADDER_WEIGHTS = {
-    "united states": 70, "usa": 70, "us": 70,
-    "united kingdom": 62, "uk": 62,
-    "europe": 60, "germany": 60, "netherlands": 60, "ireland": 60, "france": 60,
-    "spain": 60, "portugal": 60, "poland": 60, "sweden": 60,
-    "canada": 50,
-    "united arab emirates": 40, "uae": 40, "dubai": 40, "abu dhabi": 40,
-    "saudi arabia": 35, "ksa": 35, "riyadh": 35,
-    "qatar": 30, "kuwait": 30, "bahrain": 30, "oman": 30, "gcc": 30,
-    "egypt": 20,
+    "united arab emirates": 80, "uae": 80, "dubai": 80, "abu dhabi": 80,
+    "saudi arabia": 78, "ksa": 78, "riyadh": 78, "jeddah": 78,
+    "qatar": 74, "kuwait": 72, "bahrain": 72, "oman": 70, "gcc": 74,
+    "egypt": 68,
+    "germany": 55, "netherlands": 55, "poland": 52, "portugal": 50,
+    "spain": 50, "ireland": 50, "sweden": 48, "france": 48, "europe": 52,
+    "united kingdom": 40, "uk": 40,
+    "canada": 32,
+    "united states": 25, "usa": 25, "us": 25,
 }
-_REMOTE_WEIGHT = 45  # remote-anywhere sits between GCC and Canada on the ladder
+_REMOTE_WEIGHT = 90  # remote-anywhere needs no visa — the single best outcome
 
 # Rough location-string → country keyword map used for the ladder + visa fit.
 _COUNTRY_HINTS = {
@@ -155,11 +180,17 @@ def _infer_seniority(title: str | None) -> str:
     return "unknown"
 
 
+# Remote roles pinned to these countries still require local work authorization
+# ("Remote - US"), so they get the country's weight rather than the remote bonus.
+_AUTH_RESTRICTED = ("united states", "canada", "united kingdom")
+
+
 def compute_priority_rank(
     country: str | None,
     remote: bool | None,
     posted_at: datetime | None,
     score: int | None,
+    seniority: str | None = None,
 ) -> int:
     """Rank a job for the apply queue: location ladder + recency + score.
 
@@ -168,9 +199,17 @@ def compute_priority_rank(
     fit). Higher is better; ``jobs`` is ordered ``priority_rank DESC``.
     """
 
-    ladder = _REMOTE_WEIGHT if remote else 25
+    country_key = (country or "").lower()
+    # "Remote" only earns the no-visa bonus when it is not region-locked to a
+    # country the candidate cannot work in.
+    region_locked = any(tok in country_key for tok in _AUTH_RESTRICTED)
+    ladder = _REMOTE_WEIGHT if (remote and not region_locked) else 25
     if country:
-        ladder = max(ladder, _LADDER_WEIGHTS.get(country.lower(), 25))
+        ladder = max(ladder, _LADDER_WEIGHTS.get(country_key, 25))
+
+    # Entry-level titles are the ones he can actually win.
+    if seniority == "junior":
+        ladder += 15
 
     recency = 0
     if posted_at is not None:
@@ -219,6 +258,35 @@ async def _fetch_lever(client: httpx.AsyncClient, slug: str) -> list[dict[str, A
     url = f"https://api.lever.co/v0/postings/{slug}?mode=json"
     data = await _get_json(client, url)
     return list(data) if isinstance(data, list) else []
+
+
+async def _fetch_remotive(client: httpx.AsyncClient) -> list[dict[str, Any]]:
+    """Remotive aggregator — remote-first, worldwide, no visa needed."""
+    jobs: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    # Query per-category so one search term can't cap the result set.
+    for category in ("software-dev", "devops"):
+        data = await _get_json(
+            client, f"https://remotive.com/api/remote-jobs?category={category}&limit=200"
+        )
+        for item in (data or {}).get("jobs", []) if isinstance(data, dict) else []:
+            key = str(item.get("id"))
+            if key not in seen:
+                seen.add(key)
+                jobs.append(item)
+    return jobs
+
+
+async def _fetch_arbeitnow(client: httpx.AsyncClient) -> list[dict[str, Any]]:
+    """Arbeitnow — EU/Germany board that flags visa-sponsoring roles."""
+    jobs: list[dict[str, Any]] = []
+    for page in (1, 2, 3):
+        data = await _get_json(client, f"https://www.arbeitnow.com/api/job-board-api?page={page}")
+        batch = (data or {}).get("data", []) if isinstance(data, dict) else []
+        if not batch:
+            break
+        jobs.extend(batch)
+    return jobs
 
 
 async def _fetch_remoteok(client: httpx.AsyncClient) -> list[dict[str, Any]]:
@@ -296,6 +364,41 @@ def normalize(source: str, raw: dict[str, Any], company: dict[str, Any] | None =
             "_remote_hint": True,
             "_company_name": raw.get("company"),
         }
+    elif source == "remotive":
+        job = {
+            "external_id": str(raw.get("id")),
+            "url": raw.get("url"),
+            "title": raw.get("title") or "",
+            "location": raw.get("candidate_required_location") or "Remote",
+            "description": raw.get("description"),
+            "posted_at": _parse_dt(raw.get("publication_date")),
+            "tech_stack": list(raw.get("tags") or []) or None,
+            "salary_min": None,
+            "salary_max": None,
+            "salary_currency": None,
+            "_remote_hint": True,
+            "_company_name": raw.get("company_name"),
+        }
+    elif source == "arbeitnow":
+        tags = list(raw.get("tags") or [])
+        job = {
+            "external_id": str(raw.get("slug") or raw.get("id")),
+            "url": raw.get("url"),
+            "title": raw.get("title") or "",
+            "location": raw.get("location") or "Europe",
+            "description": raw.get("description"),
+            "posted_at": _parse_dt(raw.get("created_at")),
+            "tech_stack": tags or None,
+            "salary_min": None,
+            "salary_max": None,
+            "salary_currency": None,
+            "_remote_hint": bool(raw.get("remote")),
+            "_company_name": raw.get("company_name"),
+        }
+        # Arbeitnow flags sponsorship explicitly — invaluable for a candidate
+        # who needs a visa, so surface it in the description the scorer reads.
+        if raw.get("visa_sponsorship") is True:
+            job["description"] = f"[VISA SPONSORSHIP OFFERED]\n{job.get('description') or ''}"
     else:  # pragma: no cover - guarded by the source registry
         raise ValueError(f"Unknown discovery source: {source!r}")
 
@@ -338,10 +441,18 @@ def _role_keywords(prefs: dict[str, Any]) -> tuple[str, ...]:
 def _passes_filters(job: dict[str, Any], prefs: dict[str, Any]) -> bool:
     """Apply role / seniority / remote-location preference gates (plan §3)."""
 
-    blob = f"{job.get('title', '')} {job.get('description', '') or ''}".lower()
+    title = (job.get("title") or "").lower().strip()
+    if not title:
+        return False
 
-    # Role match: title/description must reference a target role/tech.
-    if not any(kw in blob for kw in _role_keywords(prefs)):
+    # Hard exclusions first. Aggregator feeds carry sales/marketing/clinical
+    # postings whose *descriptions* mention "engineer" or "developer"; gating on
+    # the description let those through and wasted LLM spend on them.
+    if any(tok in title for tok in _EXCLUDE_TITLE_TOKENS):
+        return False
+
+    # Role match must be in the TITLE — a job is what its title says it is.
+    if not any(kw in title for kw in _role_keywords(prefs)):
         return False
 
     # Seniority: drop clearly over-qualified postings.
@@ -421,6 +532,12 @@ async def _collect_raw(
         elif source == "remoteok":
             tasks.append(_fetch_remoteok(client))
             task_meta.append((source, None))
+        elif source == "remotive":
+            tasks.append(_fetch_remotive(client))
+            task_meta.append((source, None))
+        elif source == "arbeitnow":
+            tasks.append(_fetch_arbeitnow(client))
+            task_meta.append((source, None))
         else:
             logger.warning("Ignoring unknown discovery source: %s", source)
 
@@ -461,15 +578,31 @@ async def run(sources: list[str] | None = None, limit: int = 200) -> dict[str, A
         raw_jobs = await _collect_raw(client, sources, companies)
 
     fetched = len(raw_jobs)
-    candidates = [j for j in raw_jobs if _passes_filters(j, prefs)][:limit]
+    passing = [j for j in raw_jobs if _passes_filters(j, prefs)]
+
+    # Rank BEFORE truncating. Otherwise `limit` just keeps whichever source was
+    # fetched first (the per-company ATS boards), and the remote/EMEA feeds that
+    # actually suit this candidate never survive the cut.
+    ranked = sorted(
+        (
+            (
+                compute_priority_rank(
+                    j.get("country"), j.get("remote"), j.get("posted_at"), None,
+                    j.get("seniority"),
+                ),
+                j,
+            )
+            for j in passing
+        ),
+        key=lambda pair: pair[0],
+        reverse=True,
+    )
+    candidates = ranked[:limit]
 
     new_ids: list[str] = []
     duplicates = 0
-    for job in candidates:
+    for priority_rank, job in candidates:
         dedup_key = compute_dedup_key(job["source"], job["external_id"], job["url"])
-        priority_rank = compute_priority_rank(
-            job.get("country"), job.get("remote"), job.get("posted_at"), None
-        )
         inserted_id = await _upsert_job(job, dedup_key, priority_rank)
         if inserted_id is None:
             duplicates += 1

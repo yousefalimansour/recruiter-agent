@@ -263,7 +263,8 @@ async def _persist(
     )
 
     priority_rank = discovery.compute_priority_rank(
-        job.get("country"), job.get("remote"), job.get("posted_at"), score.match_score
+        job.get("country"), job.get("remote"), job.get("posted_at"), score.match_score,
+        job.get("seniority"),
     )
     await execute(
         "UPDATE jobs SET match_score = $2, status = $3, priority_rank = $4 WHERE id = $1::uuid",
