@@ -1,0 +1,143 @@
+{#
+  LOCKED single-column ATS-friendly resume template (Phase 2 / WF3).
+  See ../PRoject-Plans/Arch/11-PHASE-2-resume-coverletter.md and CONTRACT.md s6.
+
+  Rendered deterministically to PDF via Playwright page.pdf() in
+  playwright-svc/app/render.py. Same profile in -> same pixels out.
+
+  Contract:
+    - Input variable `profile` is a tailored (or master) profile that matches
+      resume/master_profile.json EXACTLY (identity, summary, skills, projects,
+      experience, education, certifications, design).
+    - The `design` block (font/accent) is applied via CSS variables set inline
+      below; template.css owns all layout. The LLM never edits design or this file.
+
+  ATS rules baked in (2026 best practice):
+    - Single column, real selectable text (no text-as-image), no tables for layout.
+    - Standard headings: Summary, Skills, Experience, Projects, Education.
+    - Skills + Summary appear early and prominent (highest ATS weight).
+#}
+<article class="resume"
+         style="--accent: {{ profile.design.accent }}; --font-family: {{ profile.design.font }};"
+         data-template="{{ profile.design.template }}">
+
+  {# ---------- Header / identity ---------- #}
+  <header class="resume__header">
+    <h1 class="resume__name">{{ profile.identity.name }}</h1>
+    <p class="resume__title">{{ profile.identity.title }}</p>
+    <ul class="resume__contact">
+      {% if profile.identity.email %}<li>{{ profile.identity.email }}</li>{% endif %}
+      {% if profile.identity.phone %}<li>{{ profile.identity.phone }}</li>{% endif %}
+      {% if profile.identity.location %}<li>{{ profile.identity.location }}</li>{% endif %}
+      {% if profile.identity.links.portfolio %}<li><a href="{{ profile.identity.links.portfolio }}">{{ profile.identity.links.portfolio }}</a></li>{% endif %}
+      {% if profile.identity.links.github %}<li><a href="{{ profile.identity.links.github }}">{{ profile.identity.links.github }}</a></li>{% endif %}
+      {% if profile.identity.links.linkedin %}<li><a href="{{ profile.identity.links.linkedin }}">{{ profile.identity.links.linkedin }}</a></li>{% endif %}
+    </ul>
+  </header>
+
+  {# ---------- Summary (high ATS weight) ---------- #}
+  {% if profile.summary %}
+  <section class="resume__section resume__section--summary">
+    <h2 class="resume__heading">Summary</h2>
+    <p class="resume__summary">{{ profile.summary }}</p>
+  </section>
+  {% endif %}
+
+  {# ---------- Skills (high ATS weight) ---------- #}
+  {% if profile.skills %}
+  <section class="resume__section resume__section--skills">
+    <h2 class="resume__heading">Skills</h2>
+    <dl class="resume__skills">
+      {% if profile.skills.languages %}
+      <div class="resume__skill-group">
+        <dt>Languages</dt>
+        <dd>{{ profile.skills.languages | join(', ') }}</dd>
+      </div>
+      {% endif %}
+      {% if profile.skills.frameworks %}
+      <div class="resume__skill-group">
+        <dt>Frameworks</dt>
+        <dd>{{ profile.skills.frameworks | join(', ') }}</dd>
+      </div>
+      {% endif %}
+      {% if profile.skills.tools %}
+      <div class="resume__skill-group">
+        <dt>Tools</dt>
+        <dd>{{ profile.skills.tools | join(', ') }}</dd>
+      </div>
+      {% endif %}
+    </dl>
+  </section>
+  {% endif %}
+
+  {# ---------- Experience ---------- #}
+  {% if profile.experience %}
+  <section class="resume__section resume__section--experience">
+    <h2 class="resume__heading">Experience</h2>
+    {% for job in profile.experience %}
+    <div class="resume__entry">
+      <div class="resume__entry-head">
+        <span class="resume__entry-role">{{ job.role }}</span>
+        <span class="resume__entry-company">{{ job.company }}</span>
+        <span class="resume__entry-dates">{{ job.dates }}</span>
+      </div>
+      {% if job.bullets %}
+      <ul class="resume__bullets">
+        {% for bullet in job.bullets %}<li>{{ bullet }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {# ---------- Projects ---------- #}
+  {% if profile.projects %}
+  <section class="resume__section resume__section--projects">
+    <h2 class="resume__heading">Projects</h2>
+    {% for project in profile.projects %}
+    <div class="resume__entry">
+      <div class="resume__entry-head">
+        <span class="resume__entry-role">
+          {% if project.url %}<a href="{{ project.url }}">{{ project.name }}</a>{% else %}{{ project.name }}{% endif %}
+        </span>
+        {% if project.tech %}<span class="resume__entry-tech">{{ project.tech | join(', ') }}</span>{% endif %}
+      </div>
+      {% if project.bullets %}
+      <ul class="resume__bullets">
+        {% for bullet in project.bullets %}<li>{{ bullet }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {# ---------- Education ---------- #}
+  {% if profile.education %}
+  <section class="resume__section resume__section--education">
+    <h2 class="resume__heading">Education</h2>
+    {% for edu in profile.education %}
+    <div class="resume__entry">
+      <div class="resume__entry-head">
+        <span class="resume__entry-role">{{ edu.degree }}</span>
+        <span class="resume__entry-company">{{ edu.institution }}</span>
+        {% if edu.dates %}<span class="resume__entry-dates">{{ edu.dates }}</span>{% endif %}
+      </div>
+      {% if edu.details %}<p class="resume__edu-details">{{ edu.details }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {# ---------- Certifications ---------- #}
+  {% if profile.certifications %}
+  <section class="resume__section resume__section--certifications">
+    <h2 class="resume__heading">Certifications</h2>
+    <ul class="resume__bullets">
+      {% for cert in profile.certifications %}<li>{{ cert }}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+</article>

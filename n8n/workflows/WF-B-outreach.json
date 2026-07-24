@@ -1,0 +1,103 @@
+{
+  "name": "WF-B - Cold-Email Outreach",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "b1c2d3e4-0001-4000-8000-000000000001",
+      "name": "Weekday 09:00 Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_URL }}/webhook/track-b-run",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"limit\": {{ $env.DAILY_EMAIL_THROTTLE || 15 }},\n  \"dry_run\": false\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "b1c2d3e4-0002-4000-8000-000000000002",
+      "name": "Trigger Track-B Send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -280,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 10000,
+      "notes": "Points at a track-b runner webhook that executes clean_csv.py -> personalize.py -> send.py. Alternatively swap this node for an Execute Command node running: python track-b-outreach/send.py --limit $DAILY_EMAIL_THROTTLE"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=📧 Track-B Outreach — {{ $now.format('yyyy-LL-dd') }}\n\nQueued today:  {{ $json.queued ?? 'n/a' }}\nSent:          {{ $json.sent ?? 'n/a' }}\nBounced:       {{ $json.bounced ?? 'n/a' }}\nThrottle cap:  {{ $env.DAILY_EMAIL_THROTTLE || 15 }}/day\n\n{{ $json.error ? '⚠️ ' + $json.error : 'Batch completed.' }}",
+        "additionalFields": {}
+      },
+      "id": "b1c2d3e4-0003-4000-8000-000000000003",
+      "name": "Telegram Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -40,
+        300
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_TELEGRAM_CRED_ID",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekday 09:00 Trigger": {
+      "main": [
+        [
+          {
+            "node": "Trigger Track-B Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Track-B Send": {
+      "main": [
+        [
+          {
+            "node": "Telegram Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {}
+}

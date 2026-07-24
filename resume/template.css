@@ -1,0 +1,208 @@
+/*
+ * LOCKED resume design -- Phase 2 / WF3.
+ * See ../PRoject-Plans/Arch/11-PHASE-2-resume-coverletter.md (section 4) and CONTRACT.md s6.
+ *
+ * This file owns ALL layout, fonts, colors, and spacing. The LLM never edits it;
+ * tailoring.py validates the profile's `design` block byte-identical so the render
+ * is deterministic (same profile -> same pixels).
+ *
+ * `--accent` and `--font-family` are injected inline from profile.design by
+ * template.html; the fallbacks below keep the file valid when opened standalone.
+ *
+ * ATS-friendly by construction: single column, real selectable text, standard
+ * headings, no multi-column, no tables-for-layout, no text-as-image.
+ */
+
+/* ---------- Page geometry (print-friendly A4 + Letter) ---------- */
+@page {
+  size: A4;               /* 210mm x 297mm; also fits US Letter within margins */
+  margin: 14mm 16mm;      /* sensible, ATS-safe margins */
+}
+
+:root {
+  --accent: #1f2d3d;
+  --font-family: "Inter", "Segoe UI", Arial, sans-serif;
+  --ink: #1a1a1a;
+  --muted: #55606b;
+  --rule: #d7dde3;
+  --base-size: 10.5pt;
+  --line: 1.4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--font-family);
+  font-size: var(--base-size);
+  line-height: var(--line);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.resume {
+  display: block;
+  width: 100%;
+  max-width: 190mm;       /* content column within page margins */
+  margin: 0 auto;
+  color: var(--ink);
+  font-family: var(--font-family);
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+  word-break: break-word;
+}
+
+/* ---------- Header / identity ---------- */
+.resume__header {
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+.resume__name {
+  margin: 0;
+  font-size: 21pt;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--accent);
+}
+
+.resume__title {
+  margin: 2px 0 6px;
+  font-size: 11.5pt;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.resume__contact {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 9pt;
+  color: var(--muted);
+}
+
+.resume__contact li {
+  position: relative;
+  white-space: nowrap;
+}
+
+/* ---------- Sections ---------- */
+.resume__section {
+  margin: 12px 0 0;
+  break-inside: avoid-page;
+}
+
+.resume__heading {
+  margin: 0 0 6px;
+  font-size: 11pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--accent);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 2px;
+}
+
+.resume__summary {
+  margin: 0;
+  text-align: left;
+}
+
+/* ---------- Skills ---------- */
+.resume__skills {
+  margin: 0;
+}
+
+.resume__skill-group {
+  display: flex;
+  gap: 8px;
+  margin: 2px 0;
+}
+
+.resume__skill-group dt {
+  flex: 0 0 92px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.resume__skill-group dd {
+  margin: 0;
+  flex: 1 1 auto;
+}
+
+/* ---------- Entries (experience / projects / education) ---------- */
+.resume__entry {
+  margin: 8px 0 0;
+  break-inside: avoid;
+}
+
+.resume__entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.resume__entry-role {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.resume__entry-company {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.resume__entry-tech {
+  font-size: 9pt;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.resume__entry-dates {
+  margin-left: auto;
+  font-size: 9pt;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.resume__bullets {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.resume__bullets li {
+  margin: 2px 0;
+}
+
+.resume__edu-details {
+  margin: 2px 0 0;
+  font-size: 9.5pt;
+  color: var(--muted);
+}
+
+/* ---------- Print fidelity ---------- */
+@media print {
+  html,
+  body {
+    width: auto;
+  }
+
+  .resume__section,
+  .resume__entry {
+    break-inside: avoid;
+  }
+}

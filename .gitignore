@@ -1,0 +1,41 @@
+# --- Secrets & environment ---
+.env
+.env.local
+.env.*.local
+
+# --- Browser sessions (storageState, cookies, PII) ---
+sessions/
+**/sessions/
+
+# --- Shared runtime data (rendered resumes, screenshots, artifacts) ---
+/data
+data/private/
+
+# --- Generated documents ---
+*.pdf
+*.docx
+
+# --- Private / source data (recruiter CSVs, PII) ---
+*.csv
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+venv/
+
+# --- Node / n8n tooling ---
+node_modules/
+
+# --- OS / editor noise ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

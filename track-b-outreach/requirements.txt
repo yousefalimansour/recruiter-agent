@@ -1,0 +1,12 @@
+# Track B — cold-email outreach runtime dependencies.
+# Plan: ../PRoject-Plans/Arch/20-COLD-EMAIL-OUTREACH.md ; CONTRACT.md §0/§3.
+# Standalone scripts (not part of the agent-core FastAPI package); pinned to
+# versions mutually compatible with agent-core (Python 3.12).
+
+asyncpg==0.30.0
+google-genai==0.8.0
+httpx==0.28.1
+dnspython==2.7.0
+email-validator==2.2.0
+pydantic==2.10.4
+pydantic-settings==2.7.1

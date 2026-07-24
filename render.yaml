@@ -1,0 +1,109 @@
+# =============================================================================
+# Render Blueprint — AI Recruitment Agent (Track A services)
+# Docs: https://render.com/docs/blueprint-spec
+# Plan: ../PRoject-Plans/Arch/40-TECH-STACK-SETUP.md
+#
+# What this deploys:
+#   * agent-core     — public web service (FastAPI), Starter plan, always-on
+#   * playwright-svc — private service (headful Chromium); needs >= 2 GB RAM
+#
+# Postgres note:
+#   Render's own Postgres has no pgvector on the free tier, and this app REQUIRES
+#   the `vector` extension (CONTRACT.md §4). Use an EXTERNAL managed Postgres with
+#   pgvector — Neon (https://neon.tech) is the reference choice — and wire it in
+#   via the DATABASE_URL env var below. Run db/schema.sql + db/seed.sql against it
+#   once after provisioning. Do NOT define a Render `databases:` block here.
+#
+# n8n note:
+#   n8n is NOT deployed by this Blueprint. Run it as a separate self-hosted
+#   Docker service (see docker-compose.yml) or on n8n Cloud, and point its
+#   HTTP nodes at the agent-core public URL. Set WEBHOOK_URL to a public HTTPS
+#   URL so Telegram Send-and-Wait callbacks resume paused workflows.
+#
+# Scheduler caveat:
+#   The Starter plan keeps agent-core always-on (no cold-start spin-down), which
+#   matters because n8n triggers timed discovery/apply runs against it. Free-plan
+#   web services sleep and would drop scheduled calls — keep agent-core on Starter+.
+# =============================================================================
+
+services:
+  # --- agent-core: public FastAPI brain -------------------------------------
+  - type: web
+    name: agent-core
+    runtime: docker
+    plan: starter                    # always-on; free tier sleeps and breaks the scheduler
+    dockerContext: ./agent-core
+    dockerfilePath: ./agent-core/Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true                 # deploy on push once the GitHub repo is connected
+    envVars:
+      # --- LLM ---
+      - key: GEMINI_API_KEY
+        sync: false                  # secret — set in the Render dashboard
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_EMBED_MODEL
+        value: text-embedding-004
+      # --- Database (external managed Postgres with pgvector, e.g. Neon) ---
+      - key: DATABASE_URL
+        sync: false                  # secret — Neon connection string
+      # --- Telegram ---
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      # --- Services ---
+      - key: AGENT_CORE_URL
+        value: http://agent-core:8000
+      - key: PLAYWRIGHT_SVC_URL
+        fromService:
+          type: pserv
+          name: playwright-svc
+          property: hostport         # -> playwright-svc:8080 on the private network
+      - key: DATA_DIR
+        value: /data
+      # --- Apply behavior ---
+      - key: DRY_RUN
+        value: "true"
+      - key: DAILY_APPLICATION_CAP
+        value: "50"
+      - key: SCORE_APPLY_THRESHOLD
+        value: "80"
+      - key: SCORE_REVIEW_THRESHOLD
+        value: "65"
+      # --- Track B email ---
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: DAILY_EMAIL_THROTTLE
+        value: "15"
+    disk:
+      name: agent-data
+      mountPath: /data               # shared artifacts (resumes/screenshots)
+      sizeGB: 1
+
+  # --- playwright-svc: private headful-Chromium browser worker ---------------
+  - type: pserv                      # private service; not exposed to the internet
+    name: playwright-svc
+    runtime: docker
+    plan: standard                   # NEEDS >= 2 GB RAM for Chromium; Starter (512MB) is too small
+    dockerContext: ./playwright-svc
+    dockerfilePath: ./playwright-svc/Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATA_DIR
+        value: /data
+      - key: DATABASE_URL
+        sync: false                  # same Neon string if the svc needs DB access
+    disk:
+      name: playwright-data
+      mountPath: /data               # same shared-artifacts contract as agent-core
+      sizeGB: 1

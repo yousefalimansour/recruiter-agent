@@ -1,0 +1,9 @@
+# playwright-svc local ignores (root .gitignore also covers these).
+__pycache__/
+*.pyc
+.env
+# Per-ATS storageState — secrets/cookies, created at runtime (CONTRACT §6 rule 5).
+app/sessions/
+# Rendered artifacts / screenshots land in the shared /data volume, never in git.
+*.pdf
+data/

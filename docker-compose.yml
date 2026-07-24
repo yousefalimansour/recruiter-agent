@@ -1,0 +1,94 @@
+# =============================================================================
+# AI Recruitment Agent — local development stack
+# Plan: ../PRoject-Plans/Arch/40-TECH-STACK-SETUP.md
+# Contract: CONTRACT.md §2 (ports/service names) and §3 (env var names)
+#
+# Usage:
+#   cp .env.example .env      # then fill in secrets
+#   docker compose up --build
+#
+# Service names double as internal hostnames:
+#   postgres:5432  agent-core:8000  playwright-svc:8080  n8n:5678
+# =============================================================================
+
+services:
+  # --- Postgres 16 + pgvector: the brain / memory / audit store -------------
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      # Must match DATABASE_URL in .env (postgresql://recruiter:recruiter@postgres:5432/recruiter)
+      POSTGRES_USER: recruiter
+      POSTGRES_PASSWORD: recruiter
+      POSTGRES_DB: recruiter
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Schema + seed run once, in filename order, on first init of an empty volume.
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recruiter -d recruiter"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- agent-core: FastAPI brain (discovery, scoring, tailoring, apply) -----
+  agent-core:
+    build: ./agent-core
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Ensure in-network addressing regardless of .env host values.
+      DATABASE_URL: postgresql://recruiter:recruiter@postgres:5432/recruiter
+      PLAYWRIGHT_SVC_URL: http://playwright-svc:8080
+      DATA_DIR: /data
+    ports:
+      - "8000:8000"
+    volumes:
+      - data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # --- playwright-svc: headful Chromium under Xvfb (apply + PDF render) ------
+  playwright-svc:
+    build: ./playwright-svc
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    shm_size: "1gb"                 # Chromium needs shared memory or it crashes
+    ports:
+      - "8080:8080"
+    volumes:
+      - data:/data                  # shares rendered PDFs with agent-core
+      - sessions:/app/sessions      # storageState per ATS (created at runtime)
+
+  # --- n8n: thin scheduler + Telegram human-in-the-loop ---------------------
+  n8n:
+    image: n8nio/n8n
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_BASIC_AUTH_USER: ${N8N_BASIC_AUTH_USER}
+      N8N_BASIC_AUTH_PASSWORD: ${N8N_BASIC_AUTH_PASSWORD}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      # Public HTTPS URL in prod — required for Telegram Send-and-Wait callbacks.
+      WEBHOOK_URL: ${WEBHOOK_URL}
+      # Let n8n Code/HTTP nodes reach the other services by name.
+      AGENT_CORE_URL: http://agent-core:8000
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8ndata:/home/node/.n8n
+    depends_on:
+      - agent-core
+
+volumes:
+  pgdata:      # postgres data
+  data:        # shared /data (resumes, screenshots) across agent-core + playwright-svc
+  sessions:    # playwright storageState session files
+  n8ndata:     # n8n workflows + credentials

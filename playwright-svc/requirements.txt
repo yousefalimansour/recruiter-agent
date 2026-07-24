@@ -1,0 +1,11 @@
+# playwright-svc runtime deps (CONTRACT §0 tech decisions).
+# playwright pinned to match the base image tag in the Dockerfile
+# (mcr.microsoft.com/playwright/python:v1.47.0-jammy) so the bundled browsers
+# and the Python client stay in lockstep.
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+playwright==1.47.0
+jinja2==3.1.4
+pydantic==2.9.2
+pydantic-settings==2.6.1
+pikepdf==9.4.2
