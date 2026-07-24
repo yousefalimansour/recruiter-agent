@@ -16,7 +16,7 @@ This is a **separate project** from the portfolio (its own git repo, deployed to
 - **Backend language: Python 3.12** for both services (`agent-core` and `playwright-svc`). One language, less sprawl.
 - **Web framework: FastAPI** (async) + **uvicorn**.
 - **DB access: `asyncpg`** (raw SQL, no heavy ORM) via a thin `db.py` pool helper.
-- **LLM: Google Gemini** via the official `google-genai` Python SDK. Model from env `GEMINI_MODEL` (default `gemini-2.5-flash`). Always use **structured output** (`response_mime_type=application/json` + a `response_schema`) for anything parsed.
+- **LLM: Google Gemini** via the official `google-genai` Python SDK. Model from env `GEMINI_MODEL` (default `gemini-flash-latest` — a stable alias to the current flash model; `gemini-2.5-flash` is deprecated for new API keys). Always use **structured output** (`response_mime_type=application/json` + a `response_schema`) for anything parsed.
 - **Browser: Playwright for Python** (`playwright`), Chromium, headful under Xvfb in Docker.
 - **PDF render: Playwright `page.pdf()`** from an HTML template.
 - **Orchestration: n8n** is a thin scheduler + Telegram human-in-the-loop layer that calls `agent-core` HTTP endpoints. All real logic lives in `agent-core`. `agent-core` calls `playwright-svc`.

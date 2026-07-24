@@ -34,7 +34,7 @@ class Settings(BaseSettings):
 
     # --- LLM (CONTRACT §3) ---
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-flash-latest"
 
     # --- Database (CONTRACT §3) ---
     database_url: str = "postgresql://recruiter:recruiter@postgres:5432/recruiter"

@@ -41,7 +41,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false                  # secret — set in the Render dashboard
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-flash-latest
       - key: GEMINI_EMBED_MODEL
         value: text-embedding-004
       # --- Database (external managed Postgres with pgvector, e.g. Neon) ---
