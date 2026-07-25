@@ -14,7 +14,7 @@ from typing import Any
 
 from app.config import get_settings
 from app.db import fetchrow
-from app.gemini import generate_json
+from app.llm import generate_json
 from app.tailoring import JobNotFoundError, _load_master_profile
 
 logger = logging.getLogger(__name__)

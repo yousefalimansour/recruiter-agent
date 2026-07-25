@@ -23,7 +23,7 @@ import re
 from typing import Any
 
 from app.db import execute, fetch, fetchrow
-from app.gemini import embed, generate_json
+from app.llm import embed, generate_json
 from app.schemas import AnswerQuery, AnswerResult
 from app.tailoring import _load_master_profile
 

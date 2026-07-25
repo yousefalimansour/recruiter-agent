@@ -24,7 +24,7 @@ from typing import Any
 from app import discovery
 from app.config import get_settings
 from app.db import execute, fetchrow
-from app.gemini import generate_json
+from app.llm import generate_json
 from app.schemas import JobScore, ScoreDimensions
 
 logger = logging.getLogger(__name__)

@@ -30,10 +30,31 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # --- LLM routing ---
+    # "auto" (prefer OpenRouter when its key is set, fall back to Gemini),
+    # "openrouter", or "gemini". app.llm fails over on rate-limit errors.
+    llm_provider: str = "auto"
+
     # --- LLM (Google Gemini) ---
     gemini_api_key: str = ""
     gemini_model: str = "gemini-flash-latest"
     gemini_embed_model: str = "text-embedding-004"
+    # Free tier throttles per minute; ~4s spacing keeps batch runs under it.
+    gemini_min_interval_sec: float = 4.0
+    gemini_daily_cap: int = 0  # 0 = no local cap
+
+    # --- LLM (OpenRouter) ---
+    openrouter_api_key: str = ""
+    openrouter_model: str = "openai/gpt-oss-20b:free"
+    # ":free" endpoints allow 20 requests/minute. Failed requests still count,
+    # so we pace locally rather than discovering the ceiling with a 429.
+    openrouter_rpm: int = 20
+    # Daily request cap OpenRouter applies to free models: 50 while lifetime
+    # credits are under $10, 1000 after a one-time $10 purchase. Raise this
+    # only to match your actual account tier.
+    openrouter_daily_cap: int = 50
+    openrouter_site_url: str = ""
+    openrouter_app_name: str = "recruiter-agent"
 
     # --- Database ---
     database_url: str = "postgresql://recruiter:recruiter@postgres:5432/recruiter"

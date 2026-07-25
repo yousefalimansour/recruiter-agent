@@ -29,7 +29,7 @@ import httpx
 
 from app.config import get_settings
 from app.db import fetchrow
-from app.gemini import generate_json
+from app.llm import generate_json
 
 logger = logging.getLogger(__name__)
 
