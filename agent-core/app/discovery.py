@@ -620,16 +620,18 @@ async def _upsert_job(job: dict[str, Any], dedup_key: str, priority_rank: int) -
     row = await fetchrow(
         """
         INSERT INTO jobs (
-            company_id, source, external_id, dedup_key, url, title, location,
-            remote, country, seniority, salary_min, salary_max, salary_currency,
-            description, tech_stack, posted_at, status, match_score, priority_rank
+            company_id, company_name, source, external_id, dedup_key, url, title,
+            location, remote, country, seniority, salary_min, salary_max,
+            salary_currency, description, tech_stack, posted_at, status,
+            match_score, priority_rank
         )
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                $15, $16, 'discovered', NULL, $17)
+                $15, $16, $17, 'discovered', NULL, $18)
         ON CONFLICT (dedup_key) DO NOTHING
         RETURNING id
         """,
         job.get("company_id"),
+        job.get("company_name"),
         job["source"],
         job.get("external_id"),
         dedup_key,

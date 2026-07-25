@@ -19,6 +19,10 @@ CREATE TABLE companies (
 CREATE TABLE jobs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id UUID REFERENCES companies(id),
+  -- Employer name as reported by the feed. Aggregator sources (RemoteOK,
+  -- Remotive, Arbeitnow) have no row in `companies`, so without this the actual
+  -- hiring company is lost and the UI can only show the board's name.
+  company_name TEXT,
   source TEXT NOT NULL, external_id TEXT, dedup_key TEXT NOT NULL UNIQUE,
   url TEXT, title TEXT NOT NULL, location TEXT, remote BOOLEAN, country TEXT, seniority TEXT,
   salary_min NUMERIC, salary_max NUMERIC, salary_currency TEXT,
