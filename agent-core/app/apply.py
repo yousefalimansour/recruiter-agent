@@ -399,7 +399,9 @@ async def _log_recovery(
 async def _load_job(job_id: str) -> dict[str, Any] | None:
     row = await fetchrow(
         """
-        SELECT j.*, c.name AS company_name, c.ats_type AS company_ats_type
+        -- COALESCE so aggregator listings keep jobs.company_name (see scoring._load_job).
+        SELECT j.*, COALESCE(c.name, j.company_name) AS company_name,
+               c.ats_type AS company_ats_type
         FROM jobs j LEFT JOIN companies c ON c.id = j.company_id
         WHERE j.id = $1::uuid
         """,

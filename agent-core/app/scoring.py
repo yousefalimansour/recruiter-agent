@@ -163,7 +163,11 @@ async def score_job(job_id: str) -> JobScore:
 async def _load_job(job_id: str) -> dict[str, Any] | None:
     row = await fetchrow(
         """
-        SELECT j.*, c.name AS company_name
+        -- COALESCE, not c.name: `j.*` already carries jobs.company_name, and a
+        -- bare `c.name AS company_name` shadows it with NULL for aggregator
+        -- listings that have no companies row — which would feed the scorer a
+        -- company literally named "None".
+        SELECT j.*, COALESCE(c.name, j.company_name) AS company_name
         FROM jobs j LEFT JOIN companies c ON c.id = j.company_id
         WHERE j.id = $1::uuid
         """,
