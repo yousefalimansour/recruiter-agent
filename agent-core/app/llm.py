@@ -39,6 +39,30 @@ class AllProvidersFailedError(RuntimeError):
     """Raised when every configured provider failed for one request."""
 
 
+class SchemaViolationError(ValueError):
+    """Raised when a provider returns JSON that ignores the requested schema.
+
+    This is not hypothetical: ``openai/gpt-oss-20b:free`` on OpenRouter accepts
+    ``response_format=json_schema`` and then returns a completely different
+    object (flat invented keys, no ``match_score``/``decision``). Callers use
+    ``.get()`` with defaults, so an unvalidated response silently becomes a
+    score of 0 and writes a bogus 'rejected' row. Validating here turns a silent
+    data-corruption bug into an ordinary failover.
+    """
+
+
+def _validate(result: dict[str, Any], schema: dict[str, Any]) -> dict[str, Any]:
+    """Reject a response that omits the schema's required top-level keys."""
+    required = schema.get("required") or []
+    missing = [k for k in required if k not in result]
+    if missing:
+        raise SchemaViolationError(
+            f"response ignored the schema; missing required keys {missing}. "
+            f"Got keys: {sorted(result)[:12]}"
+        )
+    return result
+
+
 class _Pacer:
     """Thread-safe minimum-interval pacer plus a per-day request counter.
 
@@ -99,21 +123,32 @@ def _is_rate_limited(exc: BaseException) -> bool:
 
 
 def _providers() -> list[str]:
-    """Ordered provider list from LLM_PROVIDER, skipping unconfigured ones."""
+    """Ordered provider list from LLM_PROVIDER, skipping unconfigured ones.
+
+    ``LLM_PROVIDER`` is an explicit, ordered, comma-separated list:
+
+        gemini              -> Gemini only, NO fallback
+        gemini,openrouter   -> Gemini first, OpenRouter as backup
+        auto                -> whatever is configured, Gemini preferred
+
+    A single name means exactly that provider. This matters because a bad
+    fallback is worse than no fallback: the free OpenRouter models either ignore
+    the response schema (gpt-oss-20b) or satisfy it with empty values
+    (nemotron returns match_score 0 with no reasons), and a silent 0 writes a
+    bogus 'rejected' row. Opting into a fallback must therefore be deliberate.
+    """
     settings = get_settings()
-    choice = (settings.llm_provider or "auto").strip().lower()
+    raw = (settings.llm_provider or "auto").strip().lower()
+    available = {
+        "openrouter": bool(settings.openrouter_api_key),
+        "gemini": bool(settings.gemini_api_key),
+    }
 
-    has_or = bool(settings.openrouter_api_key)
-    has_gm = bool(settings.gemini_api_key)
-
-    if choice == "openrouter":
-        order = ["openrouter", "gemini"]
-    elif choice == "gemini":
+    if raw == "auto":
         order = ["gemini", "openrouter"]
-    else:  # auto — prefer OpenRouter when configured, keep Gemini as fallback
-        order = ["openrouter", "gemini"] if has_or else ["gemini", "openrouter"]
+    else:
+        order = [p.strip() for p in raw.split(",") if p.strip() in available]
 
-    available = {"openrouter": has_or, "gemini": has_gm}
     return [p for p in order if available[p]]
 
 
@@ -127,12 +162,12 @@ def _call(provider: str, system: str, prompt: str, schema: dict[str, Any]) -> di
             60.0 / max(settings.openrouter_rpm, 1),
             settings.openrouter_daily_cap,
         )
-        return openrouter.generate_json(system, prompt, schema)
+        return _validate(openrouter.generate_json(system, prompt, schema), schema)
 
     from app import gemini
 
     _pacer.acquire("gemini", settings.gemini_min_interval_sec, settings.gemini_daily_cap)
-    return gemini.generate_json(system, prompt, schema)
+    return _validate(gemini.generate_json(system, prompt, schema), schema)
 
 
 def generate_json(system: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
