@@ -17,17 +17,21 @@ import pathlib
 import sys
 from datetime import datetime, timezone
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-os.chdir(ROOT)
-sys.path.insert(0, str(ROOT / "agent-core"))
-
-_env = ROOT / ".env"
-if _env.is_file():
-    for _line in _env.read_text(encoding="utf-8").splitlines():
-        _line = _line.strip()
-        if _line and not _line.startswith("#") and "=" in _line:
-            _k, _, _v = _line.partition("=")
-            os.environ.setdefault(_k.strip(), _v.strip())
+# Works both from a repo checkout and from inside the agent-core container
+# (where the package lives at /app/app and env comes from --env-file).
+if pathlib.Path("/app/app").is_dir():
+    sys.path.insert(0, "/app")
+else:
+    ROOT = pathlib.Path(__file__).resolve().parents[1]
+    os.chdir(ROOT)
+    sys.path.insert(0, str(ROOT / "agent-core"))
+    _env = ROOT / ".env"
+    if _env.is_file():
+        for _line in _env.read_text(encoding="utf-8").splitlines():
+            _line = _line.strip()
+            if _line and not _line.startswith("#") and "=" in _line:
+                _k, _, _v = _line.partition("=")
+                os.environ.setdefault(_k.strip(), _v.strip())
 
 from app import telegram  # noqa: E402
 from app.db import fetch, fetchval  # noqa: E402
